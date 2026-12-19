@@ -9,7 +9,7 @@ using System.Threading.Tasks;
 using System.Windows.Forms;
 
 namespace Miew {
-internal sealed class MainForm:Form {
+internal sealed partial class MainForm:Form {
     readonly Surface bar=new Surface(), section=new Surface(), detail=new Surface(), welcome=new Surface();
     readonly ComboBox files=new ComboBox();
     readonly TextBox search=new TextBox();
@@ -35,7 +35,7 @@ internal sealed class MainForm:Form {
         "只根据两个疾病槽判断。包括游戏中可能有益的疾病。",
         "限定部位和缺陷编号，普通性状不计入。",
         "只显示跨相邻两天核实的新生幼猫。请对比旧档或监测过夜。",
-        "仅限本批核实出生且具有指定缺陷或疾病的幼猫。程序不会将它们移除。"
+        "仅限本批核实出生且具有指定缺陷或疾病的幼猫。仅在开启自动丢弃后才会向独立副本写入捐赠。"
     };
     static int U(int x){return Style.U(x);}
     static Label Caption(Control parent,string text,float size,Color color,bool bold=false){
@@ -60,12 +60,13 @@ internal sealed class MainForm:Form {
         Controls.AddRange(new Control[]{bar,section,detail,welcome});
         bar.Paint+=delegate(object sender,PaintEventArgs e){Style.Mark(e.Graphics,new Rectangle(U(22),U(12),U(55),U(55)));};
         header=Caption(bar,"新生幼猫筛选",24,Color.White,true);
-        subtitle=Caption(bar,"MEWGENICS     /     MIEW   0.2.0",11,Color.FromArgb(178,215,204),true);
+        subtitle=Caption(bar,"MEWGENICS     /     MIEW   0.3.0",11,Color.FromArgb(178,215,204),true);
         mode=Caption(bar,"本地只读",14,Style.Amber,true);
         mode.TextAlign=ContentAlignment.MiddleRight;
         discover=Btn(bar,"自动查找",delegate{Discover();});
         open=Btn(bar,"选择存档…",delegate{SelectFile(false);},false,true);
         more=Btn(bar,"帮助",ShowHelp);
+        InitAuto();
         section.BackColor=Color.White;
         files.DropDownStyle=ComboBoxStyle.DropDownList;files.FlatStyle=FlatStyle.Standard;
         files.Font=Style.FontOf(15);files.IntegralHeight=false;files.DropDownHeight=U(280);
@@ -134,7 +135,7 @@ internal sealed class MainForm:Form {
         };
         timer.Tick+=delegate{if(!Busy&&!choosing && currentSource!=null && Current!=null &&
             File.GetLastWriteTimeUtc(currentSource.PathName)!=Current.Stamp) Reload(true);};
-        FormClosed+=delegate{timer.Stop();timer.Dispose();tips.Dispose();};
+        FormClosed+=delegate{StopMonitoring();timer.Dispose();tips.Dispose();};
         Shown+=delegate{if(initialFile!=null)OpenPath(initialFile);else Discover();};
         ready=true;Arrange();UpdateState();
     }
@@ -142,13 +143,14 @@ internal sealed class MainForm:Form {
     void Arrange(){
         SuspendLayout();
         int w=ClientSize.Width,h=ClientSize.Height,margin=U(22),span=w-2*margin;
-        bar.SetBounds(0,0,w,U(79));header.SetBounds(U(89),U(7),U(283),U(39));
-        subtitle.SetBounds(U(91),U(44),U(306),U(23));
+        bar.SetBounds(0,0,w,U(79));header.SetBounds(U(89),U(7),U(175),U(39));
+        subtitle.SetBounds(U(91),U(44),U(200),U(23));
         int right=w-margin;
         more.SetBounds(right-U(68),U(20),U(68),U(39));
         open.SetBounds(right-U(198),U(20),U(119),U(39));
         discover.SetBounds(right-U(312),U(20),U(104),U(39));
-        mode.SetBounds(right-U(522),U(19),U(189),U(40));
+        mode.SetBounds(right-U(606),U(19),U(110),U(40));
+        autoSwitch.SetBounds(right-U(489),U(19),U(164),U(40));
         section.SetBounds(0,U(79),w,U(62));
         files.SetBounds(margin,U(17),Math.Max(U(150),span-U(615)),U(30));
         files.DropDownWidth=Math.Max(files.Width,Math.Min(span,U(750)));
@@ -169,8 +171,9 @@ internal sealed class MainForm:Form {
         emptyFilter.SetBounds(margin+U(5),grid.Top+U(40),span-U(10),Math.Max(U(56),grid.Height-U(46)));
         detail.SetBounds(margin,grid.Bottom+U(1),span,U(64));
         selected.SetBounds(U(12),U(6),span-U(24),U(26));subselected.SetBounds(U(12),U(31),span-U(24),U(25));
-        message.SetBounds(margin,h-U(66),span,U(30));
-        foot.SetBounds(margin,h-U(36),span,U(24));
+        message.SetBounds(margin,h-U(66),span-U(137),U(30));
+        resultButton.SetBounds(right-U(124),h-U(64),U(124),U(35));
+        foot.SetBounds(margin,h-U(36),span-U(137),U(24));
         welcome.SetBounds(margin,U(158),span,Math.Max(U(274),h-U(231)));
         int mid=welcome.Height/2;
         emptyTitle.SetBounds(0,mid-U(51),span,U(45));
@@ -191,6 +194,7 @@ internal sealed class MainForm:Form {
         watch.Enabled=access && currentSource.Watchable;
         watch.Text=Watching?"停止监测":"开始监测";
         mode.Text=Busy?"正在读取…":Watching?"监测中  ·  只读":"本地只读";
+        UpdateAuto();
         if(has) {
             info.Text=String.Format("第 {0} 天   ·   家中 {1}   ·   冒险 {2}   ·   {3}",Current.Day,Current.HouseCount,Current.AwayCount,Current.Version);
             foot.Text=(Current.IsArchive?"压缩包快照   ·   ":"")+Current.Origin+"    |    "+Current.Stamp.ToLocalTime().ToString("yyyy-MM-dd HH:mm:ss");
@@ -207,7 +211,7 @@ internal sealed class MainForm:Form {
     }
     internal static string Explain(Exception ex){
         var e=ex.GetBaseException();
-        if(e is UnauthorizedAccessException)return "没有读取权限，请选择可访问的存档副本。";
+        if(e is UnauthorizedAccessException)return "目录权限不足，请检查存档及备份目录。";
         if(e is FileNotFoundException)return "找不到这个文件，请重新选择存档。";
         if(e is IOException || e is InvalidDataException)return e.Message;
         return "无法打开此文件。请确认存档完整，或先将压缩包解压后再打开。";
@@ -217,7 +221,11 @@ internal sealed class MainForm:Form {
         Busy=true;UpdateState();
         try {await action();}
         catch(Exception ex){
-            if(!IsDisposed)Notice((Current==null?"":"仍显示上次读取的存档。")+Explain(ex),true);
+            if(!IsDisposed){
+                bool stopping=Automatic;
+                if(stopping)StopMonitoring();
+                Notice((stopping?"自动丢弃已停止，原档未改动。":Current==null?"":"仍显示上次读取的存档。")+Explain(ex),true);
+            }
         } finally {
             Busy=false;
             if(!IsDisposed){if(files.SelectedItem!=currentSource)files.SelectedItem=currentSource;UpdateState();}
@@ -260,40 +268,40 @@ internal sealed class MainForm:Form {
         });
     }
     internal void Adopt(Source source,Save next) {
-        timer.Stop();baseline=null;currentSource=source;Current=next;
+        StopMonitoring();baseline=null;currentSource=source;Current=next;
+        ResumeResult(source,next);
         if(!files.Items.Contains(source))files.Items.Add(source);files.SelectedItem=source;
         rendering=true;search.Clear();rendering=false;
         filter=0;sort=-1;desc=false;
         ShowRows();UpdateState();
         if(grid.Rows.Count>0){grid.CurrentCell=grid.Rows[0].Cells[0];grid.FirstDisplayedScrollingRowIndex=0;}
-        Notice(Current.IsArchive?"已读取压缩包中的存档。可用左上角下拉框切换存档，监测请打开原始 .sav。":next.CompareInfo);
+        Notice(Current.IsArchive?"已读取压缩包，左上角可切换。开启自动丢弃请先解压，再选择 1.2beta 的 .sav。":
+            !source.Watchable?"正在查看备份。要监测新生批次，请打开游戏使用的 .sav。":
+            next.Version!="1.2beta"?"当前版本 "+next.Version+" 仅支持预览。自动赠送给 Tink 需要 1.2beta。":
+            LastResult!=null?"已打开独立档。若要继续监测此档，请重新开启右上方的自动丢弃。":next.CompareInfo);
     }
     internal async void Reload(bool automatic){
         if(currentSource==null)return;
         await Run(async delegate{
             Source src=currentSource;
-            Save next=await Task.Run(()=>src.Load());
+            Save next=await ReadStable(src,Watching);
             if(IsDisposed)return;
             if(Watching && next.Day!=Current.Day && (next.Day!=Current.Day+1 || !next.Comparable(Current))){
-                timer.Stop();baseline=null;
+                StopMonitoring();baseline=null;
                 next.CompareInfo="监测已停止。检测到跨天、读档回退或进度切换，请核对存档后重新开始。";
             } else if(Watching && next.Day==Current.Day && !next.Comparable(Current)){
-                timer.Stop();baseline=null;
+                StopMonitoring();baseline=null;
                 next.CompareInfo="监测已停止，无法核对同一进度。";
             } else {
-                if(next.Day!=Current.Day){
-                    baseline=Current;
-                    if(Watching){
-                        try{await Task.Run(()=>Source.Backup(next,backupDirectory));}
-                        catch{timer.Stop();throw new IOException("自动备份失败，已停止监测。请检查磁盘空间。");}
-                    }
-                }
+                if(next.Day!=Current.Day)baseline=Current;
                 if(baseline!=null)next.Compare(baseline);
                 else next.CompareInfo=Watching?"监测中。已记录当前进度，等待游戏过夜并保存。":"已刷新。尚无相邻两天的出生对比。";
+                if(Watching)await ApplyMonitoring(src,next,next.Day!=Current.Day);
             }
             if(IsDisposed)return;
             bool dayChanged=Current.Day!=next.Day;
             Current=next;
+            if(LastResult!=null && LastResult.PathName==src.PathName && LastResult.Day!=next.Day)ResumeResult(src,next);
             if(dayChanged){
                 rendering=true;search.Clear();rendering=false;
                 sort=-1;desc=false;filter=next.NewCount>0?4:0;
@@ -302,7 +310,7 @@ internal sealed class MainForm:Form {
             if(dayChanged && grid.Rows.Count>0){
                 grid.CurrentCell=grid.Rows[0].Cells[0];grid.FirstDisplayedScrollingRowIndex=0;
             }
-            Notice(next.CompareInfo,automatic&&!Watching);
+            Notice(next.CompareInfo,(automatic&&!Watching) || next.CompareInfo.StartsWith("自动捐赠已停止"));
         });
     }
     internal void ApplyComparison(Save old) {
@@ -312,7 +320,7 @@ internal sealed class MainForm:Form {
     }
     internal void ComparePath(string path){CompareSource(new Source(path));}
     internal async void CompareSource(Source oldSource) {
-        if(Current==null)return;
+        if(Current==null||Automatic)return;
         await Run(async delegate{
             var old=await Task.Run(()=>oldSource.Load());
             if(!IsDisposed)ApplyComparison(old);
@@ -365,7 +373,7 @@ internal sealed class MainForm:Form {
         }catch{Notice("无法打开备份目录，请检查本地应用数据目录权限。",true);}
     }
     internal async void ToggleWatch(){
-        if(Watching){timer.Stop();UpdateState();Notice("监测已停止。当前清单仍可查看。");return;}
+        if(Watching){StopMonitoring();UpdateState();Notice("监测和自动丢弃已停止。当前清单仍可查看。");return;}
         if(Current==null || !currentSource.Watchable)return;
         await Run(async delegate{
             var fresh=await Task.Run(()=>currentSource.Load());
@@ -490,8 +498,8 @@ internal sealed class MainForm:Form {
             "2. 点击数字切换筛选，搜索名字、编号、疾病或部位。双击猫咪查看双亲和疾病标识。疾病中文名是参考译名。\n\n"+
             "3. 近期幼猫按当前状态显示。本批新生要求对比同一进度相邻两天，并核对编号、出生日期、双亲、是否在家及身份信息。旧猫和不确定的个体全部保留。\n\n"+
             "4. 打开游戏使用的 .sav，点击「开始监测」，游戏过夜保存后自动比对。开始和跨天时会创建本地备份。点击「停止监测」或关闭程序即可停止。\n\n"+
-            "5. 这个版本只读。它不会操作游戏、改档或丢弃猫。按 Ctrl+O 打开，Ctrl+F 搜索，F5 刷新。",
-            "使用帮助   ·   Miew 0.2.0",MessageBoxButtons.OK,MessageBoxIcon.Information);
+            "5. 1.2beta 原版 .sav 可开启「自动丢弃 · Tink」。只处理开启后过夜新生、身份确定且有先天缺陷或疾病的猫。赠送和奖励写入新文件。不会改写原档或运行中的游戏。\n\n6. 在「查看结果档」复制 -savefilename 参数，按提示重启游戏后进入 1 号槽。手动对比和压缩包仅供预览。按 Ctrl+O 打开，Ctrl+F 搜索，F5 刷新。",
+            "使用帮助   ·   Miew 0.3.0",MessageBoxButtons.OK,MessageBoxIcon.Information);
     }
 }
 internal static class Program {

@@ -14,6 +14,19 @@ internal sealed class SnapshotDb {
     readonly UTF8Encoding utf8 = new UTF8Encoding(false, true);
     internal const int MaxFile = 128*1024*1024;
 
+    readonly Dictionary<string,string> tables=new Dictionary<string,string>();
+    int extra;
+    internal void CheckBetaSchema(){
+        string[] names={"cats","furniture","files","properties","winning_teams"};
+        Require(extra==0 && tables.Count==names.Length && bytes[18]==1 && bytes[19]==1);
+        foreach(string name in names) {
+            string sql;
+            string type=(name=="files"||name=="properties")?"TEXT":"INTEGER";
+            string value=name=="properties"?"ANY":"BLOB";
+            string expected="CREATE TABLE "+name+" (key "+type+" PRIMARY KEY,data "+value+") STRICT";
+            Require(tables.TryGetValue(name,out sql) && sql==expected);
+        }
+    }
     static void Require(bool ok) {
         if (!ok) throw new InvalidDataException("存档的数据库结构不完整或与当前版本不兼容。");
     }
@@ -42,8 +55,11 @@ internal sealed class SnapshotDb {
         pages=input.Length/size;
         Require(Be32(56)==1 && (Be32(24)!=Be32(92) || Be32(28)==0 || Be32(28)==pages));
         Walk(1, delegate(long id, object[] cols) {
-            if (cols.Length==5 && cols[0] as string=="table" && cols[1] is string && cols[3] is long)
+            if (cols.Length==5 && cols[0] as string=="table" && cols[1] is string && cols[3] is long && Object.Equals(cols[1],cols[2])) {
                 roots.Add((string)cols[1],checked((int)(long)cols[3]));
+                tables.Add((string)cols[1],cols[4] as string);
+            } else if(cols.Length!=5 || cols[0] as string!="index" || cols[4]!=null ||
+                      (cols[1] as string!="sqlite_autoindex_files_1" && cols[1] as string!="sqlite_autoindex_properties_1"))extra++;
         });
         foreach (string name in new[]{"properties","cats","files"})
             if (!roots.ContainsKey(name)) throw new InvalidDataException("找不到游戏存档所需的数据表，请确认所选文件。");
@@ -129,4 +145,3 @@ internal sealed class SnapshotDb {
     }
 }
 }
-

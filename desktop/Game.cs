@@ -11,7 +11,12 @@ internal sealed class Cat {
     public int Age=-1, Sex=-1, Level, Texture;
     public string Name="未能识别", Room, Problem="", Job="", Slot1="", Slot2="", Status="保留";
     public int[] Parts=new int[14];
-    public bool Away, Dead, Newborn, Candidate;
+    public bool Away, Dead, Newborn, Candidate, SentInCopy;
+    internal int FlagsOffset;
+    internal bool KnownBirthShape {get {
+        return Level==0 && Job=="Colorless" && FlagsOffset>0 &&
+            (Room=="Attic" || Room=="Floor1_Small" || Room=="Floor1_Large" || Room=="Floor2_Large" || Room=="Floor2_Small" || Room=="Basement");
+    }}
     public List<string> Conditions=new List<string>(), Defects=new List<string>();
     public string Where {get {
         if (Away) return "冒险中";
@@ -26,9 +31,10 @@ internal sealed class Cat {
         }
     }}
     public bool HasParents {get{return Father>0 && Mother>0 && Mother!=Father && Father<Id && Mother<Id;}}
-    public bool Recent {get{return Age>=0 && Age<=1 && !Away && !Dead && Flags==0 && HasParents && Room!="";}}
+    public bool Recent {get{return Problem=="" && Age>=0 && Age<=1 && !Away && !Dead && Flags==0 && HasParents && Room!="";}}
     public string Summary {get {
         if(Problem!="")return "待核实";
+        if(SentInCopy)return "副本已赠";
         if(Candidate)return "新生候选";
         if(Newborn)return "新生保留";
         if(Away)return "冒险保留";
@@ -73,7 +79,7 @@ internal sealed class Save {
         return overlap>0;
     }
     public void Compare(Save prior) {
-        foreach (Cat x in Cats) {x.Newborn=x.Candidate=false; x.Status="保留 · 暂无过夜证据";}
+        foreach (Cat x in Cats) {x.Newborn=x.Candidate=x.SentInCopy=false; x.Status="保留 · 暂无过夜证据";}
         if(prior==null) return;
         if(Day!=prior.Day+1){
             CompareInfo=Day==prior.Day?"两个存档是同一天。没有可核对的过夜批次，全部保留。":
@@ -83,20 +89,21 @@ internal sealed class Save {
         if(!Comparable(prior)) {CompareInfo="无法确认来自同一进度或家谱不完整，全部保留。";return;}
         var duplicates=new HashSet<ulong>(Cats.GroupBy(c=>c.Seed).Where(g=>g.Count()!=1).Select(g=>g.Key));
         var priorSeeds=new HashSet<ulong>(prior.Cats.Select(c=>c.Seed));
-        long highest=prior.Family.Count==0?0:prior.Family.Keys.Max();
-        var previousHome=new HashSet<long>(prior.Cats.Where(x=>!x.Away&&!x.Dead&&!String.IsNullOrEmpty(x.Room)).Select(x=>x.Id));
+        var oldDuplicates=new HashSet<ulong>(prior.Cats.GroupBy(c=>c.Seed).Where(g=>g.Count()!=1).Select(g=>g.Key));
+        long highest=Math.Max(prior.Family.Count==0?0:prior.Family.Keys.Max(),prior.AllIds.Count==0?0:prior.AllIds.Max());
+        var previousHome=new HashSet<long>(prior.Cats.Where(x=>!x.Away&&!x.Dead&&x.Problem==""&&x.Seed!=0&&!oldDuplicates.Contains(x.Seed)&&!String.IsNullOrEmpty(x.Room)).Select(x=>x.Id));
         foreach(Cat c in Cats) {
             if(prior.AllIds.Contains(c.Id) || prior.Family.ContainsKey(c.Id) || c.Id<=highest) {
                 c.Status="保留 · 此前已存在";continue;
             }
-            if(c.Away || c.Dead || c.Room=="" || c.Age!=1 || c.Birth!=prior.Day || c.Flags!=0 ||
+            if((Version=="1.2beta"&&!c.KnownBirthShape) || c.Away || c.Dead || c.Room=="" || c.Age!=1 || c.Birth!=prior.Day || c.Flags!=0 ||
                c.Problem!="" || c.Seed==0 || duplicates.Contains(c.Seed) || priorSeeds.Contains(c.Seed) ||
                !c.HasParents || !previousHome.Contains(c.Father) || !previousHome.Contains(c.Mother)) {
                 c.Status="保留 · 出生或状态证据不足";continue;
             }
             c.Newborn=true;
             c.Candidate=c.Conditions.Count>0 || c.Defects.Count>0;
-            c.Status=c.Candidate?"新生候选 · 需在游戏内核实":"新生保留 · 未发现指定状态";
+            c.Status=c.Candidate?"新生候选 · 已通过过夜核对":"新生保留 · 未发现指定状态";
         }
         CompareInfo=String.Format("第 {0} → {1} 天   核对到 {2} 只新生幼猫，{3} 只命中。仅预览，未修改存档。",prior.Day,Day,NewCount,CandidateCount);
     }
@@ -167,7 +174,7 @@ internal static class Game {
         c.Seed=unchecked((ulong)d.Long());c.Name=d.Text(true);
         if(String.IsNullOrWhiteSpace(c.Name))c.Name="未命名";
         d.Check(format==19 && c.Name.Length<=256);
-        d.Text();c.Sex=d.Int(); int sex2=d.Int();c.Flags=d.Long();
+        d.Text();c.Sex=d.Int(); int sex2=d.Int();c.FlagsOffset=d.At;c.Flags=d.Long();
         d.Check(c.Sex>=0 && c.Sex<=2 && sex2>=0 && sex2<=2);
         d.Text();d.Step(68);
         c.Texture=d.Int();d.Step(8);
@@ -291,4 +298,3 @@ internal static class Game {
     }
 }
 }
-
