@@ -13,3 +13,12 @@
 !/03-Stop.cmd
 !/使用说明.txt
 !/示例结果.txt
+!/build-desktop.ps1
+!/desktop/
+!/desktop/*.cs
+!/desktop/app.manifest
+!/tests/
+!/tests/DesktopChecks.cs
+!/tests/desktop.ps1
+!/tools/
+!/tools/IconBuilder.cs
