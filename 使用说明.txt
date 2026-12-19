@@ -1,0 +1,52 @@
+﻿喵喵的结合 | 新生幼猫筛选  实验版
+项目位置 E:\miew，保持此路径。已完成合成测试和离线副本回放，尚未实机验证。
+仅适配 Windows x64 1.1.21239 的指定文件，其他版本自动停用。
+默认仅预览。正式存档请保持预览。自动模式只供可放弃的独立测试档。
+
+不用游戏即可验证
+双击 00-Demo.cmd，可查看合成的保留和候选记录。也可直接看 示例结果.txt。
+模拟批次 0 至 4 分别测试预览、自动、首只后停止、执行前停止、场景变更，
+预期移除次数依次为 0、2、1、0、0。每批模拟 90 帧，检查不会重复处理。
+这些测试没有加载游戏或读写任何存档。
+
+安装与预览
+1. 安装游戏后，在游戏目录用 PowerShell 运行 Get-FileHash .\Mewgenics.exe
+   支持的 SHA256 为 4127cd6a792ae528bca6f65a8873dd61789591937d87656c2b586a5e30eb77ea
+   不匹配就停止。不要为了使用本插件替换游戏程序。
+2. 退出游戏。通过下方框架发布页取得 v1.4.0 的 version.dll，按发布说明校验。
+   将 version.dll 放到 Mewgenics.exe 旁，将 E:\miew\Miew.dll 复制到游戏目录的 Mods 子目录。
+   若已有同名文件或其他加载器，不要覆盖或混装。仅安装这两个文件。不需要安装存档编辑器。
+3. 双击 01-Preview.cmd，再启动游戏。进入单独的测试存档，过一夜，等回到房屋。
+   再双击 01-Preview.cmd 查看 E:\miew\preview.txt，它也会关闭自动模式。
+   核对加载提示、过夜前数量、出生数、猫 ID、缺陷部位和疾病键。None 表示空槽。
+   没有加载提示时检查版本和框架。若出现取消、数量不符或无法逐只核实，请保持预览。
+4. 仅在能放弃的测试存档中，双击 02-Auto.cmd，输入大写 AUTO。只作用于已运行的单个
+   Mewgenics 进程，从下一晚开始。切换存档前务必先停止。不要同时使用影响繁殖或移除的其他 Mod。
+5. 双击 03-Stop.cmd 停止后续请求，或退出游戏。重启恢复预览。已发出的请求不能撤销。
+   卸载时退出游戏，只移除你为本插件放入的 Miew.dll。其他插件可能仍依赖框架。
+
+规则与限制
+仅在同一次过夜前后工作。记录繁殖生成的未分配 ID 幼猫，次日第 30 次房屋更新时，
+要求房屋内存活、ID 和 entropy 均未在前夜出现，出生记录与当前 entropy 唯一匹配，
+15 项外观值及两疾病槽一致。旧猫、无出生记录、重复、未知疾病或字段不一致均跳过。
+因此场景更新慢、出生后状态改变、双胞胎身份冲突或版本差异可能漏筛。不会补扫往日个体。
+缺陷按部位精确匹配 birth_defect 表，含缺失部位 -2。不会按编号大小、近亲系数或普通性状判定。
+疾病按游戏 Disorder 类的 125 个键匹配 mutation_0 和 mutation_1，包括非传染、可能有益的疾病。
+任一项命中即列候选。执行前重读实体、猫记录和状态。日志中的“请求移除”不代表持久化成功。
+本插件使用第三方框架。自动模式调用游戏的 HouseCat 移除函数，无鼠标键盘模拟，无直接存档写入。
+社区范例验证的是死亡猫清理。尚未证实该函数用于活幼猫时与手动丢弃完全等效，
+也未验证场景指针、出生身份匹配和游戏自动保存。可能无效、崩溃或永久影响当前档案。
+不发放 NPC 奖励。只有在独立档确认过夜、手动对照及退出重载后，才能评估实机效果。
+
+源码与资料
+Miew.c 为插件及自测，disorders.h 为疾病键。build.ps1 用 MinGW-w64 GCC 构建并自测。
+游戏资源修改机制 https://mewgenics.wiki.gg/wiki/Modding
+框架 https://github.com/pilout/mewgenics-mod-framework/releases/tag/v1.4.0
+事件和移除入口 https://github.com/pilout/mewgenics-mod-framework/blob/main/core/core.c
+出生结构、版本、缺陷表 https://github.com/GiacomoAru/UnnaturalSelection
+房屋组件及移除参考 https://github.com/Pseudonym-Tim/mewgenics-quick-cleanup
+疾病槽 https://github.com/z3ndroot/mewgenics-cat-bridge
+疾病键来自 accessiblefish 项目的 gamedata/abilities/disorder.json，许可见 LICENSE。
+https://github.com/accessiblefish/mewgenics-save-editor
+
+

@@ -1,0 +1,18 @@
+健康  保留：未命中
+普通性状  保留：未命中
+仅疾病  候选：缺陷=无(0) 疾病=None/Pox
+同时命中  候选：缺陷=legs(703) 疾病=None/Pox
+仅缺陷  候选：缺陷=legs(703) 疾病=None/None
+旧猫  保留：身份或状态不确定
+无出生记录  保留：身份或状态不确定
+重复出生  保留：身份或状态不确定
+重复身份  保留：身份或状态不确定
+屋外  保留：身份或状态不确定
+状态变化  保留：身份或状态不确定
+未知疾病槽  保留：身份或状态不确定
+batch 0 mock removals 0 OK
+batch 1 mock removals 2 OK
+batch 2 mock removals 1 OK
+batch 3 mock removals 0 OK
+batch 4 mock removals 0 OK
+PASS 12 cases + field & identity checks

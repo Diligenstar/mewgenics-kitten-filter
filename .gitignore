@@ -1,0 +1,15 @@
+*
+!/.gitignore
+!/README.md
+!/LICENSE
+!/NOTICE.md
+!/Miew.c
+!/disorders.h
+!/build.ps1
+!/replay.py
+!/00-Demo.cmd
+!/01-Preview.cmd
+!/02-Auto.cmd
+!/03-Stop.cmd
+!/使用说明.txt
+!/示例结果.txt
